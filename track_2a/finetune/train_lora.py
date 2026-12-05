@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import time
 from pathlib import Path
 
@@ -78,8 +79,17 @@ def load_model(name: str, qlora: bool, dtype: torch.dtype):
         except (ValueError, KeyError) as e:  # unsupported config for this auto class
             errors.append(f"{cls_name}: {e}")
             continue
-        # a wrong class silently initialises missing weights at random: refuse to train on that
-        missing = [k for k in info.get("missing_keys", []) if not k.endswith("lm_head.weight")]
+        # a wrong class silently initialises missing weights at random: refuse to train on that.
+        # Exception: Apertus 1.5's image/audio *tokenizers* — transformers 5.26 names their modules
+        # differently from the official checkpoint (212 vision_tokenizer.encoder.* keys on the real
+        # model). They only run when pixel/audio inputs are given, which this text-only task never
+        # does, so they are reported but do not block; every language-model weight must load.
+        all_missing = [k for k in info.get("missing_keys", []) if not k.endswith("lm_head.weight")]
+        side = [k for k in all_missing if re.search(r"(vision|audio|wav)_?tokenizer", k)]
+        missing = [k for k in all_missing if k not in side]
+        if side:
+            print(f"note: {len(side)} image/audio-tokenizer weights not in checkpoint naming "
+                  f"(unused for text-only input), e.g. {side[:2]}", flush=True)
         if missing:
             raise RuntimeError(f"{cls_name} left {len(missing)} weights uninitialised, e.g. {missing[:3]}")
         print(f"loaded {name} with {cls_name} -> {type(model).__name__}", flush=True)
