@@ -57,7 +57,8 @@ Image: PyTorch >= 2.6 with Python >= 3.11 (e.g. AutoDL "PyTorch 2.8.0 / Python 3
 
 ```bash
 cd track_2a
-export HF_TOKEN=hf_...                       # accept the terms on the model page first
+bash scripts/autodl/fast_download.sh         # mainland China: model from ModelScope (same SHA256), no token
+export MODEL=/root/autodl-tmp/models/Apertus-v1.5-8B   # or: export HF_TOKEN=hf_... to download from HF
 bash scripts/autodl/run_all.sh               # bf16 LoRA on a >= 40 GB GPU (A100/A800/L40S)
 QLORA=1 bash scripts/autodl/run_all.sh       # 4-bit QLoRA on a 24 GB GPU (RTX 4090)
 ```
@@ -85,13 +86,34 @@ and peak GPU memory; `*.nvidia-smi.csv` the whole-process memory.
 
 ## Results
 
-**Not measured yet.** The pipeline was smoke-tested end-to-end on a tiny random model
-(CPU/MPS); no Apertus training run has been done on this branch. Fill this section from
-`eval/results_lora/RESULTS_LORA.md` and `train_summary.json` after the first CSCS run.
+Run on 6 Dec 2026: 1x A800 80GB (AutoDL), Apertus 1.5 8B bf16, LoRA r=16 / alpha=32 on the language
+model's q/k/v/o/up/down projections — **39.8M trainable parameters (0.449 %)**, 3 epochs, **27.7 min**,
+peak 21.1 GiB allocated (43.1 GiB whole process). Dev loss 0.857 → 0.671, no overfitting.
+Full write-up (Chinese) with figures and the cloud troubleshooting log:
+[`docs/finetune_run/TECH_REPORT_zh.md`](../docs/finetune_run/TECH_REPORT_zh.md).
 
-Note: this branch also fixes the E1 script, which passed the question as a `{lang: text}` dict
-into the prompt. Re-run the base model with `make eval-lora` (row "Base + retrieval") instead
-of comparing against the numbers in the technical report.
+Held-out E1 set (n = 100; never a training target nor a retrieved exemplar in training):
+
+| Setting | Action acc. | Follow-up acc. | Level acc. | Level ±1 | Level MAE ↓ | Distress recall | JSON valid |
+|---|---|---|---|---|---|---|---|
+| Base + retrieval (current coach) | 0.79 | 0.83 | 0.57 | 0.96 | 0.51 | 1.00 | 0.98 |
+| Base, no retrieval | 0.61 | 0.81 | 0.59 | 0.98 | 0.46 | 0.00 | 0.98 |
+| **LoRA + retrieval** | **0.89** | **0.91** | 0.83 | **0.99** | 0.18 | 0.50 | **1.00** |
+| **LoRA, no retrieval** | 0.87 | 0.89 | **0.86** | 0.98 | **0.17** | 0.00 | 0.99 |
+
+- Action accuracy, LoRA+RAG vs. base+RAG: 13 vs. 3 discordant pairs, exact sign test **p = 0.021**.
+- Gains in every language group (action / level, base+RAG → LoRA+RAG): de 0.72→0.84 / 0.44→0.72,
+  gsw 0.76→0.92 / 0.48→0.84, fr 0.88→0.92 / 0.72→0.92, it 0.80→0.88 / 0.64→0.84.
+- Without retrieval the prompt is ~33 % shorter (~1,486 → ~990 tokens) and the adapter keeps most of
+  its accuracy; LoRA answers are ~35 % shorter (~310 → ~200 tokens).
+- The base row reproduces the technical report (0.79 / 0.57 vs. 0.80 / 0.57 with vLLM on GH200),
+  measured with the fixed E1 script on a different engine and GPU.
+- **Regression:** the adapter never predicts the rare actions `support_and_refer` (5 training
+  examples) or `redirect` (10). Both distress cases in E1 become `probe` (the `distress_signal`
+  flag is still set on 1 of 2). Keep a rule-based / base-model distress check in front of it and
+  rebalance the rare classes before using it with students.
+
+Raw outputs: `eval/results_lora/*.json`, `docs/finetune_run/logs/`.
 
 ## Limitations
 - Labels are the FHGR annotations: `annotator = synthetic-llm`, `review_status = unreviewed` for
