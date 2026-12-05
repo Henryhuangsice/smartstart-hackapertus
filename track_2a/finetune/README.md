@@ -53,6 +53,8 @@ FHGR annotations ──► build_sft.py ──► train/dev JSONL ──► trai
 
 ### Any single cloud GPU (AutoDL, RunPod, Vast, …)
 
+Image: PyTorch >= 2.6 with Python >= 3.11 (e.g. AutoDL "PyTorch 2.8.0 / Python 3.12 / CUDA 12.8").
+
 ```bash
 cd track_2a
 export HF_TOKEN=hf_...                       # accept the terms on the model page first

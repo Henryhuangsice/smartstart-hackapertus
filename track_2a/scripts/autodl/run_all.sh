@@ -42,13 +42,13 @@ say() { echo -e "\n=== [$(date +%H:%M:%S)] $*"; }
 say "checks"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 : "${HF_TOKEN:?export HF_TOKEN=hf_... (huggingface.co/settings/tokens) and accept the terms on the model page}"
-$PY -c 'import sys; assert sys.version_info >= (3, 10), "Python >= 3.10 needed"'
+$PY -c 'import sys; assert sys.version_info >= (3, 11), "Python >= 3.11 needed (transformers 5)"'
 df -h "$DATA_DISK" | tail -1
 echo "model=$MODEL run=$RUN qlora=${QLORA:-0} HF_HOME=$HF_HOME HF_ENDPOINT=$HF_ENDPOINT"
 
 if has setup; then
   say "setup: training stack (torch from the image is kept)"
-  $PY -c 'import torch; assert torch.cuda.is_available(), "no CUDA GPU visible"; print("torch", torch.__version__, "cuda", torch.version.cuda)'
+  $PY -c 'import torch; assert torch.cuda.is_available(), "no CUDA GPU visible"; v = tuple(int(x) for x in torch.__version__.split(".")[:2]); assert v >= (2, 6), f"torch {torch.__version__} < 2.6: pick a PyTorch >= 2.6 image (e.g. 2.8.0 / Python 3.12 / CUDA 12.8)"; torch.ones(1).cuda(); print("torch", torch.__version__, "cuda", torch.version.cuda)'
   $PY -m pip install -q -r finetune/requirements.txt ${QLORA:+"bitsandbytes>=0.45"}
   $PY -c 'import transformers, peft; from transformers import Apertus1p5ForConditionalGeneration; print("transformers", transformers.__version__, "peft", peft.__version__)'
 fi
