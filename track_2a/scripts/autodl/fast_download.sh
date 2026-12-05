@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Fast, resumable model download through hf-mirror with aria2 (16 connections per file).
+# Fast model download for mainland-China GPU clouds.
+#   SOURCE=modelscope (default): the official swiss-ai/Apertus-v1.5-8B mirror on ModelScope —
+#     same files (SHA256 of all six safetensors identical to Hugging Face), fast inside China,
+#     no token needed.
+#   SOURCE=hf-mirror: hf-mirror.com with aria2 (16 connections per file, resumable).
 # huggingface_hub downloads each file over one connection; hf-mirror throttles single
 # connections (measured on AutoDL: 9-14 MB/s, repeatedly dropping to 0). aria2 splits every
 # file into parallel ranges and resumes after interruptions.
@@ -11,6 +15,11 @@ set -euo pipefail
 REPO="${REPO:-swiss-ai/Apertus-v1.5-8B}"
 DEST="${DEST:-/root/autodl-tmp/models/${REPO#*/}}"
 HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
+mkdir -p "$DEST"
+if [ "${SOURCE:-modelscope}" = modelscope ]; then
+  python3 -m pip install -q "modelscope>=1.20"
+  modelscope download --model "$REPO" --local_dir "$DEST" --exclude '*.pdf' 'assets/*' 'README.md'
+else
 : "${HF_TOKEN:?export HF_TOKEN=hf_... first}"
 command -v aria2c >/dev/null || { apt-get update -qq && apt-get install -y -qq aria2 >/dev/null; }
 mkdir -p "$DEST"
@@ -33,6 +42,7 @@ aria2c --input-file="$DEST/.aria2-input" --dir="$DEST" \
   --max-concurrent-downloads=4 --split=16 --max-connection-per-server=16 --min-split-size=20M \
   --continue=true --auto-file-renaming=false --allow-overwrite=true \
   --max-tries=0 --retry-wait=5 --timeout=60 --summary-interval=30 --console-log-level=warn
+fi
 
 python3 - "$DEST" <<'EOF'
 import json, os, sys
