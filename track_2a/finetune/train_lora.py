@@ -64,16 +64,26 @@ def load_model(name: str, qlora: bool, dtype: torch.dtype):
             load_in_4bit=True, bnb_4bit_quant_type="nf4",
             bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.bfloat16)
         kw["device_map"] = {"": 0}
-    # Apertus 1.5 is registered as a multimodal LM; plain causal LMs load with the first class
+    # Apertus 1.5 (model_type "apertus1p5") only maps to AutoModelForImageTextToText
+    # (Apertus1p5ForConditionalGeneration, weights under model.language_model.*);
+    # plain causal LMs load with AutoModelForCausalLM. The same class must be used for
+    # training, merging and evaluation, otherwise adapter module names do not match.
     errors = []
     for cls_name in ("AutoModelForCausalLM", "AutoModelForMultimodalLM", "AutoModelForImageTextToText"):
         cls = getattr(transformers, cls_name, None)
         if cls is None:
             continue
         try:
-            return cls.from_pretrained(name, **kw)
+            model, info = cls.from_pretrained(name, output_loading_info=True, **kw)
         except (ValueError, KeyError) as e:  # unsupported config for this auto class
             errors.append(f"{cls_name}: {e}")
+            continue
+        # a wrong class silently initialises missing weights at random: refuse to train on that
+        missing = [k for k in info.get("missing_keys", []) if not k.endswith("lm_head.weight")]
+        if missing:
+            raise RuntimeError(f"{cls_name} left {len(missing)} weights uninitialised, e.g. {missing[:3]}")
+        print(f"loaded {name} with {cls_name} -> {type(model).__name__}", flush=True)
+        return model
     raise RuntimeError("could not load model:\n" + "\n".join(errors))
 
 

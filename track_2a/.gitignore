@@ -30,3 +30,4 @@ build/
 finetune/data/
 finetune/runs/
 finetune/merged/
+eval/results_lora_smoke/

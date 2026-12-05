@@ -1,8 +1,11 @@
 # Training stack for finetune/ (kept out of pyproject.toml so the app image stays small).
-# Apertus 1.5 needs the swiss-ai transformers branch (see the model card):
-#   pip install "transformers @ git+https://github.com/swiss-ai/transformers.git@3797303dda74844e3d1f8977ff5518bb91f818b4"
-torch>=2.4
-transformers>=4.56
-peft>=0.13
+# torch is not listed on purpose: use the CUDA build that ships with your image (>= 2.4),
+# pip would otherwise replace it with a generic wheel.
+# transformers >= 5.26 supports Apertus 1.5 natively (model_type "apertus1p5");
+# the swiss-ai transformers fork from the model card is no longer needed.
+transformers>=5.26
+peft>=0.17
 accelerate>=1.0
-bitsandbytes>=0.45; platform_system == "Linux"   # only for --qlora
+huggingface_hub>=0.34
+safetensors
+# QLoRA (--qlora) additionally needs:  bitsandbytes>=0.45   (Linux + CUDA only)

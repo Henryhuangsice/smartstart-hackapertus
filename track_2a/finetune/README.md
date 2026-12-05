@@ -51,6 +51,23 @@ FHGR annotations ──► build_sft.py ──► train/dev JSONL ──► trai
 
 ## Run it
 
+### Any single cloud GPU (AutoDL, RunPod, Vast, …)
+
+```bash
+cd track_2a
+export HF_TOKEN=hf_...                       # accept the terms on the model page first
+bash scripts/autodl/run_all.sh               # bf16 LoRA on a >= 40 GB GPU (A100/A800/L40S)
+QLORA=1 bash scripts/autodl/run_all.sh       # 4-bit QLoRA on a 24 GB GPU (RTX 4090)
+```
+
+One script: install → download (to the data disk) → SFT data → training → evaluation of
+base vs. LoRA (with/without retrieval) → `eval/results_lora/RESULTS_LORA.md`. Stages are
+resumable. Evaluation uses `scripts/serve_transformers.py --adapter …`, which serves the base
+model and the adapter (`assessor`) from one process like vLLM multi-LoRA; mainline vLLM does
+not support the Apertus 1.5 architecture yet, so this path does not need vLLM.
+
+### CSCS (Slurm, vLLM)
+
 ```bash
 make sft-data                      # finetune/data/{train,dev}.jsonl + stats.json (no GPU)
 # on CSCS (from track_2a/):
