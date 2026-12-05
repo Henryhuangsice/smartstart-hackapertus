@@ -32,6 +32,10 @@ DATA_DISK="${DATA_DISK:-/root/autodl-tmp}"                    # AutoDL data disk
 export HF_HOME="${HF_HOME:-$DATA_DISK/hf}"
 export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
 export HF_HUB_ENABLE_HF_TRANSFER=0 TOKENIZERS_PARALLELISM=false
+# huggingface_hub >= 1.0 fetches files through the Xet protocol, which goes to Hugging Face's own
+# CAS servers instead of the mirror and stalls from mainland China (measured on AutoDL: 0 MB/s
+# after a few chunks). Plain HTTP through the mirror runs at ~9 MB/s.
+[[ "$HF_ENDPOINT" == *huggingface.co* ]] || export HF_HUB_DISABLE_XET="${HF_HUB_DISABLE_XET:-1}"
 PY="${PY:-python3}"
 mkdir -p "$RUN" "$HF_HOME"
 LOG="$RUN/run_all.log"
