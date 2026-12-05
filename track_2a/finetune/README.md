@@ -1,0 +1,84 @@
+# Post-training: LoRA / QLoRA assessor for Apertus 1.5 8B
+
+The coach's `assess` step (rubric levels, coach action, gaps, follow-up; one call per
+answer) is the step that decides how the interview goes. In the hackathon build it is
+steered only by prompting plus retrieved FHGR exemplars (accuracy of the next action
+0.44 → 0.80–0.83). This branch adds **parameter-efficient fine-tuning** of that step and
+serves the adapter **next to the unchanged base model in the same vLLM process**.
+
+```
+FHGR annotations ──► build_sft.py ──► train/dev JSONL ──► train_lora.py ──► LoRA adapter (~tens of MB)
+(706 answers)        exact assess       538 / 60           LoRA or QLoRA         │
+                     prompt + JSON      E1 100 held out    completion-only loss   ▼
+                                                                    vllm serve --enable-lora
+                                                                    --lora-modules assessor=…
+                                                                              │
+          coach: LLM_ASSESS_MODEL=assessor  ──► only `assess` uses the adapter; interviewer,
+                                               feedback and rewrite stay on base Apertus
+```
+
+## What is in it
+
+| File | Role |
+|---|---|
+| `build_sft.py` | Builds the SFT set: each example is the **exact inference prompt** (`coach.assess_messages`) + the target JSON reconstructed from the annotation |
+| `train_lora.py` | LoRA (bf16) or QLoRA (`--qlora`, 4-bit NF4 + double quantisation, paged 8-bit AdamW) with PEFT + HF Trainer |
+| `merge_lora.py` | Merges the adapter into the base weights for engines without LoRA support |
+| `../scripts/cscs/train_lora.sbatch` | Training job on one Clariden GH200 |
+| `../scripts/cscs/serve_apertus_lora.sbatch` | vLLM multi-LoRA serving (base + `assessor`) |
+| `../eval/compare_lora.py` | 2 × 2 comparison (base / LoRA × retrieval on / off) + paired sign test |
+
+### Design decisions
+- **Train/inference prompt parity.** `coach.assess` and the data builder call the same
+  `assess_messages`, so the adapter never sees a prompt format it will not get in production.
+- **No leakage into the test set.** The frozen E1 set (`splits.e1_sample`, the same 100 answers
+  as in the technical report) is excluded from training targets *and* from the exemplars
+  retrieved inside training prompts (asserted at build time). Train/dev are stratified by
+  language group × quality level.
+- **Completion-only loss.** Prompt tokens are masked (`-100`); the loss is on the ≈ 700-character (≈ 200-token)
+  JSON answer, not the ≈ 5 400-character rubric/exemplar prompt.
+- **Retrieval dropout (25 %).** Some training prompts have no exemplars, so the adapter learns
+  the rubric itself; `eval-lora` measures whether it can replace few-shot retrieval
+  (shorter prompts, less prefill).
+- **Language-correct targets.** The annotation lists are German for every answer; free text the
+  student reads (`strength`, `tip`, `follow_up`) comes from `coach_feedback` /
+  `follow_up_question`, which are in the answer's language. German gap lists are not taught to
+  fr/it sessions.
+- **Adapter only on the language model.** The target regex excludes the vision/audio encoders
+  of Apertus 1.5.
+- **One GPU process for both models.** vLLM applies the adapter per request, so the memory
+  budget stays the measured 25.8 GiB plus the adapter, instead of a second 16 GB model.
+
+## Run it
+
+```bash
+make sft-data                      # finetune/data/{train,dev}.jsonl + stats.json (no GPU)
+# on CSCS (from track_2a/):
+sbatch scripts/cscs/train_lora.sbatch              # LoRA r=16, bf16
+QLORA=1 sbatch scripts/cscs/train_lora.sbatch      # QLoRA, 4-bit base
+ADAPTER=finetune/runs/assessor-r16 sbatch scripts/cscs/serve_apertus_lora.sbatch
+# client (SSH tunnel to port 8000 as before):
+LLM_BASE_URL=http://localhost:8000/v1 make eval-lora   # writes eval/results_lora/RESULTS_LORA.md
+```
+
+`train_summary.json` in the run folder records trainable parameters, dev loss, training time
+and peak GPU memory; `*.nvidia-smi.csv` the whole-process memory.
+
+## Results
+
+**Not measured yet.** The pipeline was smoke-tested end-to-end on a tiny random model
+(CPU/MPS); no Apertus training run has been done on this branch. Fill this section from
+`eval/results_lora/RESULTS_LORA.md` and `train_summary.json` after the first CSCS run.
+
+Note: this branch also fixes the E1 script, which passed the question as a `{lang: text}` dict
+into the prompt. Re-run the base model with `make eval-lora` (row "Base + retrieval") instead
+of comparing against the numbers in the technical report.
+
+## Limitations
+- Labels are the FHGR annotations: `annotator = synthetic-llm`, `review_status = unreviewed` for
+  all 706. The adapter learns to match those labels; E1 measures agreement with them, not with
+  human experts.
+- 538 training answers, 85 % German; fr / it / Swiss German have 23–31 examples each, so
+  per-language gains should be read with the paired test, not the raw percentage.
+- `strength` / `improvement` / `tip` targets are picked from `coach_feedback` with sentence
+  heuristics (`build_sft.py`); spot-check `finetune/data/train.jsonl` before a long run.

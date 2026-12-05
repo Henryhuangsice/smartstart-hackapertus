@@ -263,3 +263,41 @@ def test_formality_filter_keeps_substantive_invitation_gap():
     from smartstart.coach import _FORMALITY
     assert _FORMALITY.search("Expression d'intérêt pour l'invitation")
     assert not _FORMALITY.search("Motivation für die Lehre trotz Einladung")
+
+
+# ---------------------------------------------------------------- fine-tuning data
+def test_sft_targets_match_the_assess_prompt_and_hold_out_e1():
+    import json
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "finetune"))
+    from build_sft import build_example
+    from smartstart.splits import e1_sample, train_dev_split
+
+    test = set(e1_sample(DS))
+    train, dev = train_dev_split(DS, test)
+    assert len(test) == 100 and not (test & set(train)) and not (set(train) & set(dev))
+    aid = next(i for i in train if DS.answers[i]["lang"] == "fr")
+    ex = build_example(DS, aid, exclude=test | set(dev), use_retrieval=True)
+    assert not set(ex["meta"]["exemplars"]) & (test | set(dev) | {aid})
+    user = ex["messages"][1]["content"]
+    assert "{'fr'" not in user and DS.answers[aid]["text"] in user  # plain question string, real answer
+    target = json.loads(ex["messages"][-1]["content"])
+    assert target["quality_level"] == DS.annotations[aid]["quality_level"]
+    assert target["coach_action"] == DS.annotations[aid]["coach_action"]
+    assert "missing" not in target  # German gap lists are not taught to French sessions
+    assert not target["evidence"] or coach.verify_quote(target["evidence"], DS.answers[aid]["text"])
+
+
+def test_assess_step_can_use_a_separate_lora_model(monkeypatch):
+    from smartstart import llm
+    from smartstart.config import Settings
+
+    seen = []
+    real_chat = llm.chat
+    monkeypatch.setattr(llm, "chat", lambda m, **kw: seen.append(kw.get("model")) or real_chat(m, **kw))
+    monkeypatch.setattr(coach, "SETTINGS", Settings(llm_assess_name="assessor"))
+    s = coach.new_session("Hallo", lang="de", ds=DS)
+    coach.assess(DS, s, "Q-01-01", "Hast du den Weg gut gefunden?", "Ja, mit dem Bus.")
+    assert seen and set(seen) == {"assessor"}

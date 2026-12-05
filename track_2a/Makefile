@@ -3,7 +3,7 @@
 #   It builds and starts the LangGraph/Aegra API (port 2026) + Postgres + Redis in Docker.
 #   Apertus is reached via LLM_BASE_URL (OpenAI-compatible). See README.md.
 
-.PHONY: run run-gpu down env cli ui test smoke eval-assess eval-sim eval-judge eval-report eval
+.PHONY: run run-gpu down env cli ui test smoke eval-assess eval-sim eval-judge eval-report eval sft-data train-lora eval-lora
 
 PY ?= python3
 export LLM_BASE_URL ?= http://localhost:8080/v1
@@ -45,3 +45,17 @@ eval-report:
 	$(PY) eval/report.py --results eval/results --figures docs/figures
 
 eval: eval-assess eval-sim eval-judge eval-report
+
+# ---- post-training: LoRA assessor (see finetune/README.md) --------------------------
+sft-data:  ## SFT set from the FHGR annotations (E1 test set held out)
+	$(PY) finetune/build_sft.py --out finetune/data
+
+train-lora: sft-data  ## LoRA fine-tuning (needs a CUDA GPU; QLORA=1 for 4-bit)
+	$(PY) finetune/train_lora.py --data finetune/data --out finetune/runs/assessor-r16 $(if $(QLORA),--qlora)
+
+eval-lora:  ## base vs. LoRA assessor on the held-out E1 set, with and without retrieval
+	LLM_ASSESS_MODEL= $(PY) eval/eval_assess.py --out eval/results_lora --tag base_rag
+	LLM_ASSESS_MODEL= $(PY) eval/eval_assess.py --out eval/results_lora --tag base_norag --no-retrieval
+	LLM_ASSESS_MODEL=assessor $(PY) eval/eval_assess.py --out eval/results_lora --tag lora_rag
+	LLM_ASSESS_MODEL=assessor $(PY) eval/eval_assess.py --out eval/results_lora --tag lora_norag --no-retrieval
+	$(PY) eval/compare_lora.py --results eval/results_lora

@@ -67,7 +67,7 @@ class ExemplarIndex:
                 continue
             ex = Exemplar(
                 answer_id=aid,
-                question=a.get("question_text") or "",
+                question=ds.answer_question(a),
                 answer=a.get("text") or "",
                 lang=a.get("lang") or "de",
                 level=int(ann.get("quality_level") or a.get("quality_level") or 0),
