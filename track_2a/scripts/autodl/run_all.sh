@@ -57,7 +57,7 @@ if has setup; then
   $PY -c 'import transformers, peft; from transformers import Apertus1p5ForConditionalGeneration; print("transformers", transformers.__version__, "peft", peft.__version__)'
 fi
 
-if has download; then
+if has download && [ ! -d "$MODEL" ]; then  # a local MODEL folder (fast_download.sh) needs no download
   say "download $MODEL (~17 GB incl. vision/audio tokenizers) to $HF_HOME"
   $PY - <<EOF
 from huggingface_hub import snapshot_download
