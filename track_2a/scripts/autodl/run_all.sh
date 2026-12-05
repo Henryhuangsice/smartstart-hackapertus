@@ -32,6 +32,10 @@ DATA_DISK="${DATA_DISK:-/root/autodl-tmp}"                    # AutoDL data disk
 export HF_HOME="${HF_HOME:-$DATA_DISK/hf}"
 export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
 export HF_HUB_ENABLE_HF_TRANSFER=0 TOKENIZERS_PARALLELISM=false
+# transformers 5 "hub kernels": model.train()/eval() would download optimised ops from the Hub
+# through the `kernels` package (crashes through the mirror; the image ships `kernels`).
+# Plain PyTorch ops are used instead — no effect on results.
+export USE_HUB_KERNELS=0
 # huggingface_hub >= 1.0 fetches files through the Xet protocol, which goes to Hugging Face's own
 # CAS servers instead of the mirror and stalls from mainland China (measured on AutoDL: 0 MB/s
 # after a few chunks). Plain HTTP through the mirror runs at ~9 MB/s.
