@@ -25,3 +25,9 @@ build/
 .DS_Store
 .idea/
 .vscode/
+
+# Fine-tuning artefacts (regenerate with make sft-data / make train-lora)
+finetune/data/
+finetune/runs/
+finetune/merged/
+eval/results_lora_smoke/

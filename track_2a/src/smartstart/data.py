@@ -74,6 +74,19 @@ class Dataset:
                 rules.append(f"{r['id']}: {r['en']}")
         return "\n".join(rules)
 
+    def answer_question(self, answer: dict) -> str:
+        """The question text an answer was given to, as a plain string.
+
+        In answers.jsonl `question_text` is a {lang: text} dict; fall back to the question bank."""
+        qt = answer.get("question_text")
+        if isinstance(qt, dict) and qt:
+            return qt.get(answer.get("lang") or "de") or next(iter(qt.values()))
+        if isinstance(qt, str) and qt:
+            return qt
+        qid = answer.get("question_id")
+        lang = answer.get("lang") if answer.get("lang") in ("de", "fr", "it") else "de"
+        return self.question_text(qid, lang) if qid in self.questions else ""
+
     def occupation_name(self, posting: dict, lang: str) -> str:
         occ = posting.get("occupation") or {}
         return occ.get(f"name_{lang}") or occ.get("name_de") or "Lehrstelle"

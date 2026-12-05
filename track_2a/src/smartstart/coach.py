@@ -224,7 +224,7 @@ def _str_list(x: Any, n: int = 3) -> list[str]:
 # ======================================================================
 # LLM steps
 # ======================================================================
-def assess(
+def assess_messages(
     ds: Dataset,
     s: dict,
     qid: str,
@@ -233,7 +233,11 @@ def assess(
     *,
     use_retrieval: bool = True,
     exclude: set[str] | None = None,
-) -> dict[str, Any]:
+) -> tuple[list[dict[str, str]], list, list[str]]:
+    """The exact assess prompt (system + user), the retrieved exemplars and the criteria keys.
+
+    Shared by `assess` and the fine-tuning data builder (finetune/build_sft.py), so the
+    LoRA assessor is trained on the same prompt it sees at inference time."""
     q = ds.questions.get(qid) or {}
     crit = [c for c in (q.get("criteria") or CORE_CRITERIA[:3]) if c in ds.criteria_by_key]
     per = _persona(ds, s)
@@ -257,19 +261,32 @@ def assess(
         answer=answer,
         criteria_keys=", ".join(f'"{c}": 1-4|null' for c in crit),
     )
-    raw = llm.chat(
-        [{"role": "system", "content": ASSESS_SYSTEM}, {"role": "user", "content": user}],
-        temperature=0.0,
-        max_tokens=450,
-        tag="assess",
-    )
+    return [{"role": "system", "content": ASSESS_SYSTEM}, {"role": "user", "content": user}], ex, crit
+
+
+def assess(
+    ds: Dataset,
+    s: dict,
+    qid: str,
+    question: str,
+    answer: str,
+    *,
+    use_retrieval: bool = True,
+    exclude: set[str] | None = None,
+) -> dict[str, Any]:
+    messages, ex, _ = assess_messages(ds, s, qid, question, answer,
+                                      use_retrieval=use_retrieval, exclude=exclude)
+    user = messages[1]["content"]
+    # LLM_ASSESS_MODEL routes only this step to a LoRA adapter served next to the base model
+    # (vLLM --enable-lora); every other step keeps using the base Apertus model.
+    raw = llm.chat(messages, temperature=0.0, max_tokens=450, tag="assess", model=SETTINGS.assess_model)
     s["llm_calls"] += 1
     a = llm.parse_json(raw)
     if not _schema_ok(a):  # one strict retry instead of silently inventing a default score
         raw = llm.chat(
             [{"role": "system", "content": ASSESS_SYSTEM},
              {"role": "user", "content": user + "\n\nReturn ONLY the JSON object."}],
-            temperature=0.0, max_tokens=450, tag="assess",
+            temperature=0.0, max_tokens=450, tag="assess", model=SETTINGS.assess_model,
         )
         s["llm_calls"] += 1
         a = llm.parse_json(raw)

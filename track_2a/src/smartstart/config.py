@@ -36,6 +36,9 @@ class Settings:
         default_factory=lambda: os.getenv("LLM_BASE_URL", "http://host.docker.internal:8080/v1").rstrip("/")
     )
     llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", "not-needed"))
+    # Optional: model name for the assess step only, e.g. the LoRA adapter name registered with
+    # `vllm serve ... --enable-lora --lora-modules assessor=<path>`. Empty = use LLM_NAME.
+    llm_assess_name: str = field(default_factory=lambda: os.getenv("LLM_ASSESS_MODEL", ""))
     llm_timeout_s: float = field(default_factory=lambda: float(os.getenv("LLM_TIMEOUT_S", "300")))
     llm_seed: int = field(default_factory=lambda: int(os.getenv("LLM_SEED", "42")))
     data_dir: Path = field(default_factory=lambda: Path(os.getenv("SMARTSTART_DATA_DIR", str(_default_data_dir()))))
@@ -45,6 +48,10 @@ class Settings:
     max_followups_per_question: int = 1
     max_followups_total: int = 4
     n_exemplars: int = 3
+
+    @property
+    def assess_model(self) -> str:
+        return self.llm_assess_name or self.llm_name
 
     @property
     def mock(self) -> bool:

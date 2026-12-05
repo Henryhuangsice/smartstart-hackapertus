@@ -1,0 +1,51 @@
+{
+  "held_out_test": 100,
+  "train": {
+    "n": 538,
+    "by_group": {
+      "de": 453,
+      "fr": 31,
+      "gsw": 23,
+      "it": 31
+    },
+    "by_level": {
+      "1": 155,
+      "2": 136,
+      "3": 102,
+      "4": 145
+    },
+    "by_action": {
+      "probe": 220,
+      "continue": 303,
+      "redirect": 10,
+      "support_and_refer": 5
+    },
+    "with_retrieval": 390,
+    "with_evidence_quote": 434,
+    "prompt_chars_max": 7051
+  },
+  "dev": {
+    "n": 60,
+    "by_group": {
+      "de": 50,
+      "fr": 4,
+      "gsw": 2,
+      "it": 4
+    },
+    "by_level": {
+      "1": 18,
+      "2": 15,
+      "3": 11,
+      "4": 16
+    },
+    "by_action": {
+      "probe": 23,
+      "continue": 34,
+      "redirect": 2,
+      "support_and_refer": 1
+    },
+    "with_retrieval": 60,
+    "with_evidence_quote": 47,
+    "prompt_chars_max": 7003
+  }
+}

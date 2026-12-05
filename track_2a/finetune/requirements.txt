@@ -1,0 +1,11 @@
+# Training stack for finetune/ (kept out of pyproject.toml so the app image stays small).
+# torch is not listed on purpose: use the CUDA build that ships with your image (>= 2.6, Python >= 3.11 — transformers 5 requires both),
+# pip would otherwise replace it with a generic wheel.
+# transformers >= 5.26 supports Apertus 1.5 natively (model_type "apertus1p5");
+# the swiss-ai transformers fork from the model card is no longer needed.
+transformers>=5.26
+peft>=0.17
+accelerate>=1.0
+huggingface_hub>=0.34
+safetensors
+# QLoRA (--qlora) additionally needs:  bitsandbytes>=0.45   (Linux + CUDA only)

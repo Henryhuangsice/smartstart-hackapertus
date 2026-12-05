@@ -18,7 +18,6 @@ Run with --no-retrieval for the ablation.
 from __future__ import annotations
 
 import argparse
-import random
 import time
 from pathlib import Path
 from collections import defaultdict
@@ -29,6 +28,7 @@ from _common import ROOT, lang_group, write_json  # noqa: F401
 from smartstart import coach
 from smartstart.data import get_dataset
 from smartstart.planner import default_posting
+from smartstart.splits import e1_sample
 
 
 def main() -> None:
@@ -37,27 +37,11 @@ def main() -> None:
     ap.add_argument("--no-retrieval", action="store_true")
     ap.add_argument("--seed", type=int, default=13)
     ap.add_argument("--out", default="eval/results")
+    ap.add_argument("--tag", default="", help="output file name (default: assess / assess_noretrieval)")
     args = ap.parse_args()
 
     ds = get_dataset()
-    rng = random.Random(args.seed)
-    groups: dict[str, list[str]] = defaultdict(list)
-    for aid, a in ds.answers.items():
-        if aid in ds.annotations and a.get("question_id") in ds.questions:
-            groups[lang_group(a)].append(aid)
-    sample: list[str] = []
-    for g in sorted(groups):
-        ids = sorted(groups[g])
-        # stratify by quality level so every level is represented
-        by_lvl = defaultdict(list)
-        for i in ids:
-            by_lvl[ds.annotations[i]["quality_level"]].append(i)
-        picked: list[str] = []
-        while len(picked) < min(args.per_lang, len(ids)):
-            for lvl in sorted(by_lvl):
-                if by_lvl[lvl] and len(picked) < args.per_lang:
-                    picked.append(by_lvl[lvl].pop(rng.randrange(len(by_lvl[lvl]))))
-        sample += picked
+    sample = e1_sample(ds, per_lang=args.per_lang, seed=args.seed)
 
     rows = []
     t0 = time.time()
@@ -67,7 +51,7 @@ def main() -> None:
         lang = a["lang"] if a["lang"] in ("de", "fr", "it") else "de"
         s = coach.new_session("", lang=lang, posting_id=default_posting(ds, lang), ds=ds)
         try:
-            res = coach.assess(ds, s, a["question_id"], a.get("question_text") or "", a["text"],
+            res = coach.assess(ds, s, a["question_id"], ds.answer_question(a), a["text"],
                                use_retrieval=not args.no_retrieval, exclude={aid})
         except Exception as e:  # keep going on endpoint errors
             print(f"[{n}] {aid} ERROR {e}")
@@ -120,7 +104,7 @@ def main() -> None:
     for r in rows:
         by_group[r["group"]].append(r)
     summary = {"overall": summarise(rows), **{g: summarise(v) for g, v in sorted(by_group.items())}}
-    tag = "assess_noretrieval" if args.no_retrieval else "assess"
+    tag = args.tag or ("assess_noretrieval" if args.no_retrieval else "assess")
     out = ROOT / args.out if not args.out.startswith("/") else args.out
     write_json(Path(out) / f"{tag}.json", {"summary": summary, "rows": rows, "settings": vars(args)})
     print(f"\n== {tag} ==")
