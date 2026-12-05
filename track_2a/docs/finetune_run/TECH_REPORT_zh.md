@@ -1,6 +1,7 @@
 # SmartStart 评估器的 LoRA 后训练：技术报告
 
 > 分支：`feat/lora-assessor` · 运行日期：2026-12-06 · 硬件：1 × NVIDIA A800 80GB（AutoDL 按量计费）
+> **训练好的 adapter**：GitHub Release [`lora-assessor-v1`](https://github.com/Henryhuangsice/smartstart-hackapertus/releases/tag/lora-assessor-v1)（PEFT 格式，159 MB，附 SHA256 校验）
 > 基座模型：`swiss-ai/Apertus-v1.5-8B`（bf16）· 总费用约 ¥17，总用时约 3 小时
 
 ## 摘要

@@ -115,6 +115,9 @@ Held-out E1 set (n = 100; never a training target nor a retrieved exemplar in tr
 
 Raw outputs: `eval/results_lora/*.json`, `docs/finetune_run/logs/`.
 
+**Trained adapter:** GitHub Release [`lora-assessor-v1`](https://github.com/Henryhuangsice/smartstart-hackapertus/releases/tag/lora-assessor-v1) — PEFT folder as a zip
+(384 tensors, 39.8M params, 159 MB) with SHA256 checksums.
+
 ## Limitations
 - Labels are the FHGR annotations: `annotator = synthetic-llm`, `review_status = unreviewed` for
   all 706. The adapter learns to match those labels; E1 measures agreement with them, not with
